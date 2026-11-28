@@ -1,8 +1,10 @@
-# Power Display
+# Electricity Price Display on ESPHome
 
 ESPHome firmware for an ESP32 and ILI9341 display. It shows household power use, the current electricity price, daily energy use, and a rolling 24-hour electricity-price chart.
 
 The chart uses timestamped price intervals from the HACS [Nord Pool integration](https://github.com/custom-components/nordpool) in Home Assistant. It starts at the current local hour, clips the elapsed portion of that hour, shades the next calendar day, and leaves periods without prices blank. Hourly grid divisions remain in place; labels show every single-digit hour and alternate two-digit hours to improve readability.
+
+<img width="320" height="419" alt="picsample" src="https://github.com/user-attachments/assets/f18e8b65-96f9-4380-bd8f-e05a4b1e2275" />
 
 ## Requirements
 
