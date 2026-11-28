@@ -120,12 +120,6 @@ At midnight, tomorrow's prices become today's prices and the next-day shading sh
 
 The image files are referenced by the ESPHome YAML but are not present in this workspace. Add them before publishing a ready-to-build repository, or update the YAML to use assets that you include.
 
-### Optional development files
-
-- `tests/rolling_price_chart_test.cpp`
-- `tests/rolling_price_window_test.cpp`
-- `tests/support/` (test-only ESPHome and Preferences mocks)
-
-These are not needed to flash the display. They are useful if you want to publish the host-side regression tests as part of the project.
+### Final Note
 
 Do not publish `secrets.yaml`, generated firmware/build directories, or the local example/notes files unless you have checked them for personal information and intentionally want them public.
