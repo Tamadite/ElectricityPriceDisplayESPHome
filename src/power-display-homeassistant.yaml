@@ -1,0 +1,22 @@
+template:
+  - sensor:
+      - name: Power Display Chart Prices
+        unique_id: power_display_chart_prices
+        state: >-
+          {{ 'unavailable' if states('sensor.nordpool_kwh_se4_sek_3_10_025') in ['unknown', 'unavailable'] else 'ready' }}
+        attributes:
+          intervals: >-
+            {%- set entity = 'sensor.nordpool_kwh_se4_sek_3_10_025' -%}
+            {%- set result = namespace(intervals=[]) -%}
+            {%- if states(entity) not in ['unknown', 'unavailable'] -%}
+              {%- set prices = (state_attr(entity, 'raw_today') or []) + (state_attr(entity, 'raw_tomorrow') or []) -%}
+              {%- for price in prices -%}
+                {%- set start = as_timestamp(price.get('start'), none) -%}
+                {%- set end = as_timestamp(price.get('end'), none) -%}
+                {%- set value = price.get('value') -%}
+                {%- if start is not none and end is not none and end > start and value is number -%}
+                  {%- set result.intervals = result.intervals + [[start | int, end | int, value]] -%}
+                {%- endif -%}
+              {%- endfor -%}
+            {%- endif -%}
+            {{- 'json:' ~ (result.intervals | to_json) -}}
