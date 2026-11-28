@@ -13,7 +13,7 @@ The chart uses timestamped price intervals from the HACS [Nord Pool integration]
 - ESPHome and an ESP32 board compatible with the configuration in `power-display-esphome.yaml`.
 - An ILI9341 display wired to the pins specified in that YAML file, or update those pins for your hardware.
 - The two icon image files referenced by the ESPHome configuration.
-- More detailed information on hardware, wiring, etc. can be found in original project https://github.com/johannyren/PowerDisplayESPHome
+- More detailed information on hardware, wiring, casing, etc. can be found in original project https://github.com/johannyren/PowerDisplayESPHome
 
 This project uses the HACS custom integration, not Home Assistant's built-in Nord Pool integration. Entity IDs are specific to each Home Assistant installation; replace the examples in both YAML files with your own entity IDs.
 
