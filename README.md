@@ -13,9 +13,8 @@ The chart uses timestamped price intervals from the HACS [Nord Pool integration]
 - ESPHome and an ESP32 board compatible with the configuration in `power-display-esphome.yaml`.
 - An ILI9341 display wired to the pins specified in that YAML file, or update those pins for your hardware.
 - The two icon image files referenced by the ESPHome configuration.
-- Refer to original project https://github.com/johannyren/PowerDisplayESPHome for more detailed information about the hardware, wiring, casing, etc.
 
-This project uses the HACS custom integration, not Home Assistant's built-in Nord Pool integration. Update the entity IDs in both YAML files to match your Home Assistant setup.
+This project uses the HACS custom integration, not Home Assistant's built-in Nord Pool integration. Entity IDs are specific to each Home Assistant installation; replace the examples in both YAML files with your own entity IDs.
 
 ## Setup
 
@@ -25,7 +24,7 @@ Install the HACS [Nord Pool integration](https://github.com/custom-components/no
 
 ### 2. Add the Home Assistant chart-price template
 
-Open `power-display-homeassistant.yaml` and replace `sensor.nordpool_kwh_se4_sek_3_10_025` with your Nord Pool entity ID.
+Find your Nord Pool entity ID in **Developer Tools > States**. It will look like `sensor.some_nordpool_entity`; use your actual entity ID, not this example. In `power-display-homeassistant.yaml`, replace the example entity ID `sensor.nordpool_kwh_se4_sek_3_10_025` with yours everywhere it appears.
 
 Add the template sensor under the existing `template:` section in Home Assistant, or install it as a package if packages are enabled. If your configuration already has a `template:` key, merge the list item into it; do not create a duplicate top-level `template:` key.
 
@@ -49,16 +48,39 @@ Never publish real Wi-Fi credentials, API encryption keys, OTA passwords, or a p
 
 ### 4. Set your Home Assistant entities
 
-In `power-display-esphome.yaml`, update these entity IDs to your own:
+In `power-display-esphome.yaml`, replace the example Home Assistant entity IDs with IDs from your installation:
 
 - `import_el` and `export_el`: power sensors. If you have no export sensor, use the commented import-only line in the display lambda and remove or adjust the export sensor reference.
-- `nordpool_max`, `price_now`, `nordpool_today`, and `nordpool_tomorrow`: your HACS Nord Pool entity and its attributes.
-- `consumption_today`: your daily energy sensor.
+- `nordpool_max`, `price_now`, `nordpool_today`, and `nordpool_tomorrow`: your HACS Nord Pool entity and its attributes. The entity ID is installation-specific; use the same one you entered in `power-display-homeassistant.yaml`.
+- `consumption_today`: your daily energy helper entity. See the next section.
 - `nordpool_chart_intervals`: normally keep this pointed at `sensor.power_display_chart_prices`, or change it to the template sensor name you chose.
 
 The chart's timestamped feed is separate from the current-price and other values shown outside the chart.
 
-### 5. Add the runtime files and image assets
+### 5. Create a daily energy helper
+
+The `id: consumption_today` in ESPHome is an internal code ID. Its `entity_id` must point to a Home Assistant sensor that reports energy consumed since the start of the current day, in **kWh**. The example `sensor.forbrukning_huset_per_dag` is not a standard entity and will differ between installations.
+
+If you already have a cumulative energy sensor in kWh that steadily increases, create a daily Utility Meter helper:
+
+1. In Home Assistant, open **Settings > Devices & services > Helpers** and choose **Create helper**.
+2. Select **Utility Meter**.
+3. Give it a name, such as `Daily household energy`.
+4. Choose your cumulative energy sensor as the input/source and select a **daily** meter cycle.
+5. Create the helper and note its entity ID, for example `sensor.daily_household_energy`.
+6. In `power-display-esphome.yaml`, replace the example entity ID under `id: consumption_today` with the helper's entity ID:
+
+```yaml
+	- platform: homeassistant
+		id: consumption_today
+		entity_id: sensor.daily_household_energy
+```
+
+Use the actual entity ID Home Assistant assigns. If your source reports Wh rather than kWh, convert it to kWh or adjust the display formatting before using it, because the display labels this value in kWh.
+
+If you only have a live power sensor (W or kW), first create an Integral helper to convert power over time into cumulative energy, then use that energy sensor as the Utility Meter source. Check the resulting unit and value in Home Assistant before connecting it to the display.
+
+### 6. Add the runtime files and image assets
 
 Keep these files together in the ESPHome configuration directory:
 
@@ -70,7 +92,7 @@ Keep these files together in the ESPHome configuration directory:
 
 The YAML includes both headers and references both PNG files by filename. The PNG files are required unless you replace the image definitions with your own assets or remove the icons and their calls.
 
-### 6. Compile and install
+### 7. Compile and install
 
 Compile from the ESPHome configuration directory:
 
@@ -85,7 +107,7 @@ Install using the ESPHome dashboard or your usual ESPHome deployment method. The
 In Home Assistant, open **Developer Tools > Template** and run:
 
 ```jinja
-{% set entity = 'sensor.nordpool_kwh_se4_sek_3_10_025' %}
+{% set entity = 'sensor.YOUR_NORDPOOL_ENTITY' %}
 {% set feed = state_attr('sensor.power_display_chart_prices', 'intervals') or '' %}
 {% set prices = feed[5:] | from_json if feed.startswith('json:') else [] %}
 Now: {{ now() }}
@@ -95,7 +117,7 @@ Feed intervals: {{ prices | length }}
 Feed ends: {{ prices[-1][1] | timestamp_custom('%Y-%m-%d %H:%M', true) if prices else 'empty' }}
 ```
 
-The feed interval count should equal today's plus tomorrow's interval count. The ESPHome log also reports the received attribute length under the `chart_prices` tag. The chart refreshes every 10 seconds.
+Replace `sensor.YOUR_NORDPOOL_ENTITY` with your actual Nord Pool entity ID before running the template. The feed interval count should equal today's plus tomorrow's interval count. The ESPHome log also reports the received attribute length under the `chart_prices` tag. The chart refreshes every 10 seconds.
 
 At midnight, tomorrow's prices become today's prices and the next-day shading should clear. It should return at the next midnight boundary in the visible 24-hour window. The wall-clock chart keeps 24 hourly slots on daylight-saving transitions; a skipped local hour has no price interval, and repeated local time is compressed into its hour slot.
 
