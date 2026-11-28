@@ -1,2 +1,129 @@
-# ElectricityPriceDisplayESPHome
-Based on the work done by Johan Nyrén, this version only prices from current point in time price and forward; no past prices as shown.
+# Power Display
+
+ESPHome firmware for an ESP32 and ILI9341 display. It shows household power use, the current electricity price, daily energy use, and a rolling 24-hour electricity-price chart.
+
+The chart uses timestamped price intervals from the HACS [Nord Pool integration](https://github.com/custom-components/nordpool) in Home Assistant. It starts at the current local hour, clips the elapsed portion of that hour, shades the next calendar day, and leaves periods without prices blank. Hourly grid divisions remain in place; labels show every single-digit hour and alternate two-digit hours to improve readability.
+
+## Requirements
+
+- Home Assistant with the HACS `custom-components/nordpool` integration configured for your bidding area.
+- A Nord Pool sensor exposing `raw_today` and `raw_tomorrow` attributes with `start`, `end`, and `value` fields.
+- ESPHome and an ESP32 board compatible with the configuration in `power-display-esphome.yaml`.
+- An ILI9341 display wired to the pins specified in that YAML file, or update those pins for your hardware.
+- The two icon image files referenced by the ESPHome configuration.
+- Refer to original project https://github.com/johannyren/PowerDisplayESPHome for more detailed information about the hardware, wiring, casing, etc.
+
+This project uses the HACS custom integration, not Home Assistant's built-in Nord Pool integration. Update the entity IDs in both YAML files to match your Home Assistant setup.
+
+## Setup
+
+### 1. Install the Nord Pool integration
+
+Install the HACS [Nord Pool integration](https://github.com/custom-components/nordpool), restart Home Assistant if requested, and configure the correct bidding area and currency. Confirm the sensor has `raw_today` and `raw_tomorrow` attributes. Tomorrow's prices are normally published in the afternoon; before publication, a chart with today's data only will correctly have no tomorrow prices to draw.
+
+### 2. Add the Home Assistant chart-price template
+
+Open `power-display-homeassistant.yaml` and replace `sensor.nordpool_kwh_se4_sek_3_10_025` with your Nord Pool entity ID.
+
+Add the template sensor under the existing `template:` section in Home Assistant, or install it as a package if packages are enabled. If your configuration already has a `template:` key, merge the list item into it; do not create a duplicate top-level `template:` key.
+
+Reload template entities or restart Home Assistant. The resulting entity is `sensor.power_display_chart_prices`. Its `intervals` attribute contains a `json:` prefix followed by an array of `[start_epoch, end_epoch, price]` entries. Epoch values are Unix timestamps in seconds.
+
+### 3. Configure ESPHome secrets
+
+Create or update the ESPHome `secrets.yaml` file with your own values:
+
+```yaml
+encryption_key: "REPLACE_WITH_A_RANDOM_BASE64_KEY"
+wifi_ssid: "YOUR_WIFI_NAME"
+wifi_password: "YOUR_WIFI_PASSWORD"
+fallback_password: "A_DIFFERENT_STRONG_PASSWORD"
+ota_password: "A_STRONG_OTA_PASSWORD"
+```
+
+Generate a 32-byte random key and Base64-encode it for `encryption_key` (for example, `openssl rand -base64 32`). Keep `secrets.yaml` private and out of GitHub.
+
+Never publish real Wi-Fi credentials, API encryption keys, OTA passwords, or a populated `secrets.yaml`.
+
+### 4. Set your Home Assistant entities
+
+In `power-display-esphome.yaml`, update these entity IDs to your own:
+
+- `import_el` and `export_el`: power sensors. If you have no export sensor, use the commented import-only line in the display lambda and remove or adjust the export sensor reference.
+- `nordpool_max`, `price_now`, `nordpool_today`, and `nordpool_tomorrow`: your HACS Nord Pool entity and its attributes.
+- `consumption_today`: your daily energy sensor.
+- `nordpool_chart_intervals`: normally keep this pointed at `sensor.power_display_chart_prices`, or change it to the template sensor name you chose.
+
+The chart's timestamped feed is separate from the current-price and other values shown outside the chart.
+
+### 5. Add the runtime files and image assets
+
+Keep these files together in the ESPHome configuration directory:
+
+- `power-display-esphome.yaml`
+- `power_display.h`
+- `rolling_price_window.h`
+- `solar_energy32.png`
+- `electrical_tower32.png`
+
+The YAML includes both headers and references both PNG files by filename. The PNG files are required unless you replace the image definitions with your own assets or remove the icons and their calls.
+
+### 6. Compile and install
+
+Compile from the ESPHome configuration directory:
+
+```sh
+esphome compile power-display-esphome.yaml
+```
+
+Install using the ESPHome dashboard or your usual ESPHome deployment method. The provided configuration targets `esp32dev` and an ILI9341 display; verify the board, wiring, rotation, and display pins against your hardware before flashing.
+
+## Verify the price feed
+
+In Home Assistant, open **Developer Tools > Template** and run:
+
+```jinja
+{% set entity = 'sensor.nordpool_kwh_se4_sek_3_10_025' %}
+{% set feed = state_attr('sensor.power_display_chart_prices', 'intervals') or '' %}
+{% set prices = feed[5:] | from_json if feed.startswith('json:') else [] %}
+Now: {{ now() }}
+Today intervals: {{ (state_attr(entity, 'raw_today') or []) | length }}
+Tomorrow intervals: {{ (state_attr(entity, 'raw_tomorrow') or []) | length }}
+Feed intervals: {{ prices | length }}
+Feed ends: {{ prices[-1][1] | timestamp_custom('%Y-%m-%d %H:%M', true) if prices else 'empty' }}
+```
+
+The feed interval count should equal today's plus tomorrow's interval count. The ESPHome log also reports the received attribute length under the `chart_prices` tag. The chart refreshes every 10 seconds.
+
+At midnight, tomorrow's prices become today's prices and the next-day shading should clear. It should return at the next midnight boundary in the visible 24-hour window. The wall-clock chart keeps 24 hourly slots on daylight-saving transitions; a skipped local hour has no price interval, and repeated local time is compressed into its hour slot.
+
+## Troubleshooting
+
+- **No tomorrow prices:** Check `raw_tomorrow` in Home Assistant. Nord Pool normally publishes the next day's prices in the afternoon. Until then, only available intervals are drawn.
+- **ESPHome feed is empty or shorter than expected:** Check the Home Assistant template entity and its `intervals` attribute. Ensure the Nord Pool entity ID is correct and that the template is reloaded after changes.
+- **Prices arrive but chart is blank:** Check the ESPHome `chart_prices` received-byte log, verify the Home Assistant clock is valid, and confirm the clock timezone matches the timestamps' local market day.
+- **Build fails on missing image files:** Add the two PNG files listed above or update/remove their YAML image definitions.
+- **Compiler warning about `freertos/task_snapshot.h`:** This warning comes from the ESP-IDF/ESP Diagnostics dependency, not from the chart code. It is non-fatal if the build completes successfully; update ESPHome/dependencies when a compatible release is available.
+
+## Files to publish
+
+### Required to use the project
+
+- `README.md`
+- `power-display-esphome.yaml`
+- `power_display.h`
+- `rolling_price_window.h`
+- `power-display-homeassistant.yaml`
+- `solar_energy32.png` and `electrical_tower32.png` (or your replacement icon assets)
+
+The image files are referenced by the ESPHome YAML but are not present in this workspace. Add them before publishing a ready-to-build repository, or update the YAML to use assets that you include.
+
+### Optional development files
+
+- `tests/rolling_price_chart_test.cpp`
+- `tests/rolling_price_window_test.cpp`
+- `tests/support/` (test-only ESPHome and Preferences mocks)
+
+These are not needed to flash the display. They are useful if you want to publish the host-side regression tests as part of the project.
+
+Do not publish `secrets.yaml`, generated firmware/build directories, or the local example/notes files unless you have checked them for personal information and intentionally want them public.
